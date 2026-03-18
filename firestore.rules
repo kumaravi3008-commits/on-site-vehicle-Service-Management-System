@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    // Collection: users
+    // Document ID: uid
+    // Fields: uid, email, displayName, role, phoneNumber, photoURL, createdAt, mechanicDetails
+    //
+    // Collection: bookings
+    // Document ID: bookingId
+    // Fields: id, customerId, mechanicId, vehicleType, serviceType, location, scheduledAt, status, totalAmount, paymentStatus, paymentMethod, createdAt
+    //
+    // Collection: reviews
+    // Document ID: reviewId
+    // Fields: id, bookingId, customerId, mechanicId, rating, comment, createdAt
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "kumaravi3008@bbdu.ac.in" && request.auth.token.email_verified == true));
+    }
+
+    function isMechanic() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'mechanic';
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['customer', 'mechanic', 'admin'];
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['customerId', 'vehicleType', 'serviceType', 'location', 'scheduledAt', 'status']) &&
+             data.customerId is string &&
+             data.vehicleType in ['car', 'bike'] &&
+             data.status in ['pending', 'accepted', 'in-progress', 'completed', 'cancelled'];
+    }
+
+    // Rules
+    match /users/{uid} {
+      allow read: if isAuthenticated();
+      allow create: if isOwner(uid) && isValidUser(request.resource.data) && (request.resource.data.role != 'admin' || isAdmin());
+      allow update: if (isOwner(uid) || isAdmin()) && isValidUser(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (request.auth.uid == resource.data.customerId || request.auth.uid == resource.data.mechanicId || isAdmin());
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.customerId && isValidBooking(request.resource.data);
+      allow update: if isAuthenticated() && (
+        (request.auth.uid == resource.data.customerId && request.resource.data.status == 'cancelled') ||
+        (isMechanic() && (resource.data.mechanicId == null || resource.data.mechanicId == request.auth.uid)) ||
+        isAdmin()
+      );
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if true;
+      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.customerId;
+      allow update, delete: if isAdmin();
+    }
+  }
+}

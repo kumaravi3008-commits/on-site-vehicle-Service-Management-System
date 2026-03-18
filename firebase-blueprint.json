@@ -1,0 +1,91 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the platform (customer or mechanic).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique Firebase Auth UID." },
+        "email": { "type": "string", "format": "email", "description": "User's email address." },
+        "displayName": { "type": "string", "description": "User's full name." },
+        "role": { "type": "string", "enum": ["customer", "mechanic", "admin"], "description": "User's role in the system." },
+        "phoneNumber": { "type": "string", "description": "User's contact number." },
+        "photoURL": { "type": "string", "description": "User's profile picture URL." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Timestamp when the user was created." },
+        "mechanicDetails": {
+          "type": "object",
+          "properties": {
+            "specialization": { "type": "string", "enum": ["car", "bike", "both"] },
+            "isAvailable": { "type": "boolean" },
+            "rating": { "type": "number" },
+            "totalReviews": { "type": "number" },
+            "location": {
+              "type": "object",
+              "properties": {
+                "lat": { "type": "number" },
+                "lng": { "type": "number" }
+              }
+            }
+          }
+        }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "A service booking request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "customerId": { "type": "string", "description": "UID of the customer." },
+        "mechanicId": { "type": "string", "description": "UID of the assigned mechanic (optional initially)." },
+        "vehicleType": { "type": "string", "enum": ["car", "bike"] },
+        "serviceType": { "type": "string", "description": "Type of service (e.g., oil change, puncture)." },
+        "location": {
+          "type": "object",
+          "properties": {
+            "address": { "type": "string" },
+            "lat": { "type": "number" },
+            "lng": { "type": "number" }
+          }
+        },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "in-progress", "completed", "cancelled"] },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["pending", "paid"] },
+        "paymentMethod": { "type": "string", "enum": ["online", "cash"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["customerId", "vehicleType", "serviceType", "location", "scheduledAt", "status"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A review left by a customer for a mechanic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "bookingId": { "type": "string" },
+        "customerId": { "type": "string" },
+        "mechanicId": { "type": "string" },
+        "rating": { "type": "number" },
+        "comment": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bookingId", "customerId", "mechanicId", "rating"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": "User",
+      "description": "User profiles."
+    },
+    "/bookings/{bookingId}": {
+      "schema": "Booking",
+      "description": "Service bookings."
+    },
+    "/reviews/{reviewId}": {
+      "schema": "Review",
+      "description": "Customer reviews."
+    }
+  }
+}

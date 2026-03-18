@@ -1,0 +1,5 @@
+{
+  "name": "AutoFix Onsite Repair",
+  "description": "A full-stack platform for onsite car and bike repair services, connecting users with professional mechanics at their location.",
+  "requestFramePermissions": ["geolocation"]
+}
