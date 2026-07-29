@@ -79,7 +79,15 @@ const Navbar = ({ userProfile, onSignOut }: { userProfile: UserProfile | null, o
                 <Link to="/dashboard" className="text-sm font-medium text-slate-600 hover:text-emerald-600 transition-colors">Dashboard</Link>
                 <div className="flex items-center gap-4 pl-4 border-l border-slate-200">
                   <div className="flex items-center gap-2">
-                    <img src={userProfile.photoURL || `https://ui-avatars.com/api/?name=${userProfile.displayName}`} className="w-8 h-8 rounded-full border border-slate-200" alt="" />
+                    <img 
+                      src={userProfile.photoURL || `https://ui-avatars.com/api/?name=${userProfile.displayName}`} 
+                      className="w-8 h-8 rounded-full border border-slate-200" 
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={(e) => {
+                        e.currentTarget.src = `https://ui-avatars.com/api/?name=${userProfile.displayName}`;
+                      }}
+                    />
                     <span className="text-sm font-medium text-slate-900">{userProfile.displayName}</span>
                   </div>
                   <button onClick={onSignOut} className="p-2 text-slate-400 hover:text-red-600 transition-colors">
@@ -119,7 +127,15 @@ const Navbar = ({ userProfile, onSignOut }: { userProfile: UserProfile | null, o
                   <Link to="/dashboard" onClick={() => setIsOpen(false)} className="block px-3 py-4 text-base font-medium text-slate-600 border-b border-slate-50">Dashboard</Link>
                   <div className="pt-4 flex items-center justify-between px-3">
                     <div className="flex items-center gap-3">
-                      <img src={userProfile.photoURL || `https://ui-avatars.com/api/?name=${userProfile.displayName}`} className="w-10 h-10 rounded-full" alt="" />
+                      <img 
+                        src={userProfile.photoURL || `https://ui-avatars.com/api/?name=${userProfile.displayName}`} 
+                        className="w-10 h-10 rounded-full" 
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        onError={(e) => {
+                          e.currentTarget.src = `https://ui-avatars.com/api/?name=${userProfile.displayName}`;
+                        }}
+                      />
                       <div>
                         <p className="text-sm font-bold text-slate-900">{userProfile.displayName}</p>
                         <p className="text-xs text-slate-500 capitalize">{userProfile.role}</p>
@@ -245,6 +261,7 @@ const Login = ({ setUserProfile }: { setUserProfile: (p: UserProfile) => void })
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [selectedRole, setSelectedRole] = useState<'customer' | 'mechanic'>('customer');
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
@@ -254,23 +271,29 @@ const Login = ({ setUserProfile }: { setUserProfile: (p: UserProfile) => void })
       const result = await signInWithPopup(auth, provider);
       const user = result.user;
 
-      // Check if user exists in Firestore
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
-      
+      const userDocRef = doc(db, 'users', user.uid);
+      const userDoc = await getDoc(userDocRef);
+
       if (userDoc.exists()) {
-        setUserProfile(userDoc.data() as UserProfile);
+        // Existing user — update role to whichever they selected this time
+        const updatedProfile: UserProfile = {
+          ...(userDoc.data() as UserProfile),
+          role: selectedRole,
+        };
+        await setDoc(userDocRef, updatedProfile, { merge: true });
+        setUserProfile(updatedProfile);
         navigate('/dashboard');
       } else {
-        // New user - default to customer
+        // New user
         const newUser: UserProfile = {
           uid: user.uid,
           email: user.email!,
           displayName: user.displayName || 'User',
-          role: 'customer',
+          role: selectedRole,
           photoURL: user.photoURL || '',
           createdAt: new Date().toISOString(),
         };
-        await setDoc(doc(db, 'users', user.uid), newUser);
+        await setDoc(userDocRef, newUser);
         setUserProfile(newUser);
         navigate('/dashboard');
       }
@@ -303,13 +326,48 @@ const Login = ({ setUserProfile }: { setUserProfile: (p: UserProfile) => void })
           </div>
         )}
 
+        {/* Role Selector */}
+        <div className="mb-8">
+          <label className="text-sm font-bold text-slate-700 uppercase tracking-wider mb-3 block">
+            Continue as
+          </label>
+          <div className="grid grid-cols-2 gap-4">
+            <button
+              type="button"
+              onClick={() => setSelectedRole('customer')}
+              className={cn(
+                "p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-2",
+                selectedRole === 'customer' ? "border-emerald-600 bg-emerald-50" : "border-slate-100 hover:border-slate-200"
+              )}
+            >
+              <UserIcon className={cn("w-7 h-7", selectedRole === 'customer' ? "text-emerald-600" : "text-slate-400")} />
+              <span className={cn("font-bold text-sm", selectedRole === 'customer' ? "text-emerald-700" : "text-slate-600")}>
+                Customer
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedRole('mechanic')}
+              className={cn(
+                "p-5 rounded-2xl border-2 transition-all flex flex-col items-center gap-2",
+                selectedRole === 'mechanic' ? "border-emerald-600 bg-emerald-50" : "border-slate-100 hover:border-slate-200"
+              )}
+            >
+              <Wrench className={cn("w-7 h-7", selectedRole === 'mechanic' ? "text-emerald-600" : "text-slate-400")} />
+              <span className={cn("font-bold text-sm", selectedRole === 'mechanic' ? "text-emerald-700" : "text-slate-600")}>
+                Mechanic
+              </span>
+            </button>
+          </div>
+        </div>
+
         <button
           onClick={handleGoogleSignIn}
           disabled={loading}
           className="w-full flex items-center justify-center gap-3 bg-white border border-slate-200 text-slate-700 font-bold py-4 px-6 rounded-2xl hover:bg-slate-50 transition-all disabled:opacity-50"
         >
-          <img src="https://www.google.com/favicon.ico" className="w-5 h-5" alt="" />
-          {loading ? 'Signing in...' : 'Continue with Google'}
+          <img src="https://www.google.com/favicon.ico" className="w-5 h-5" alt="" referrerPolicy="no-referrer" />
+          {loading ? 'Signing in...' : `Continue with Google as ${selectedRole === 'customer' ? 'Customer' : 'Mechanic'}`}
         </button>
 
         <div className="mt-8 pt-8 border-t border-slate-100 text-center">
@@ -524,10 +582,11 @@ const BookingPage = ({ userProfile }: { userProfile: UserProfile | null }) => {
                 </div>
               </div>
 
-              <div className="space-y-4">
+  <div className="space-y-4">
                 <label className="text-sm font-bold text-slate-700 uppercase tracking-wider">Payment Method</label>
                 <div className="grid grid-cols-2 gap-4">
                   <button
+                    type="button"
                     onClick={() => setFormData({ ...formData, paymentMethod: 'cash' })}
                     className={cn(
                       "p-4 rounded-xl border-2 transition-all font-bold",
@@ -537,6 +596,7 @@ const BookingPage = ({ userProfile }: { userProfile: UserProfile | null }) => {
                     Cash on Service
                   </button>
                   <button
+                    type="button"
                     onClick={() => setFormData({ ...formData, paymentMethod: 'online' })}
                     className={cn(
                       "p-4 rounded-xl border-2 transition-all font-bold",
@@ -571,16 +631,46 @@ const Dashboard = ({ userProfile }: { userProfile: UserProfile }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const field = userProfile.role === 'customer' ? 'customerId' : 'mechanicId';
-    const q = query(collection(db, 'bookings'), where(field, '==', userProfile.uid));
-    
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const b = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Booking));
-      setBookings(b.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
-      setLoading(false);
-    });
+    if (userProfile.role === 'customer') {
+      // Customer: sirf apni khud ki bookings
+      const q = query(collection(db, 'bookings'), where('customerId', '==', userProfile.uid));
+      const unsubscribe = onSnapshot(q, (snapshot) => {
+        const b = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Booking));
+        setBookings(b.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        setLoading(false);
+      });
+      return () => unsubscribe();
+    } else {
+      // Mechanic: pending (unassigned) bookings + apni khud ki assigned bookings
+      const pendingQuery = query(collection(db, 'bookings'), where('status', '==', 'pending'));
+      const myQuery = query(collection(db, 'bookings'), where('mechanicId', '==', userProfile.uid));
 
-    return () => unsubscribe();
+      let pendingBookings: Booking[] = [];
+      let myBookings: Booking[] = [];
+
+      const mergeAndSet = () => {
+        const merged = [...pendingBookings, ...myBookings];
+        // Duplicate IDs hata dein (agar koi booking dono me hai to)
+        const unique = Array.from(new Map(merged.map(b => [b.id, b])).values());
+        setBookings(unique.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()));
+        setLoading(false);
+      };
+
+      const unsubPending = onSnapshot(pendingQuery, (snapshot) => {
+        pendingBookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Booking));
+        mergeAndSet();
+      });
+
+      const unsubMine = onSnapshot(myQuery, (snapshot) => {
+        myBookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Booking));
+        mergeAndSet();
+      });
+
+      return () => {
+        unsubPending();
+        unsubMine();
+      };
+    }
   }, [userProfile]);
 
   const updateStatus = async (bookingId: string, status: string) => {
